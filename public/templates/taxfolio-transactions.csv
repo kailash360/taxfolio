@@ -1,0 +1,7 @@
+Transaction date,Instrument name,ISIN,Transaction type,Quantity,Price,Fees,Broker,Account nickname,Transaction ID,Notes
+2024-01-15,HDFC Bank,INE040A01034,BUY,10,1450.50,20,Zerodha,Main,Z001,Initial buy
+2024-03-10,HDFC Bank,INE040A01034,BUY,5,1520.00,15,Zerodha,Main,Z002,SIP
+2024-06-20,Reliance Industries,INE002A01018,BUY,8,2900.00,25,Groww,Long-term,G001,
+2025-02-05,HDFC Bank,INE040A01034,SELL,6,1680.00,18,Zerodha,Main,Z003,Partial exit
+2025-08-12,Reliance Industries,INE002A01018,BUY,4,3100.00,12,Groww,Long-term,G002,
+2025-11-01,HDFC Bank,INE040A01034,SELL,4,1750.00,16,Zerodha,Main,Z004,LTCG harvest
