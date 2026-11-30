@@ -25,6 +25,28 @@ export const DEFAULT_TAX_RULES: TaxRules = {
   stcgRatePercent: 20,
 }
 
+/** Remind the user to re-import / refresh trade data. */
+export type UpdateReminderCadence = 'off' | 'daily' | 'monthly' | 'yearly'
+
+export interface UpdateReminderSettings {
+  cadence: UpdateReminderCadence
+  /**
+   * Yearly reminder month-day as `MM-DD` (e.g. `04-01` for 1 Apr).
+   * Ignored unless cadence is `yearly`.
+   */
+  yearlyMonthDay: string
+  /** Ask the browser for Notification permission and ping when due (best-effort). */
+  browserNotifications: boolean
+  /** Local calendar date `yyyy-MM-dd` when the user last dismissed / confirmed an update. */
+  lastAcknowledgedOn?: string
+}
+
+export const DEFAULT_UPDATE_REMINDER: UpdateReminderSettings = {
+  cadence: 'off',
+  yearlyMonthDay: '04-01',
+  browserNotifications: false,
+}
+
 export interface AppSettings {
   id: 'settings'
   selectedFyLabel: string
@@ -32,6 +54,7 @@ export interface AppSettings {
   onboardingComplete: boolean
   /** One-time Portfolio table column tour */
   portfolioTourSeen?: boolean
+  updateReminder?: UpdateReminderSettings
 }
 
 export interface ImportBatch {

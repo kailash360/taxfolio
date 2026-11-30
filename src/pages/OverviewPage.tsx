@@ -10,7 +10,7 @@ import {
 } from 'recharts'
 import { LtcgHarvestingSection } from '@/components/home/LtcgHarvestingSection'
 import { formatFyRange } from '@/domain/fy'
-import { summariseFy, topInstrumentsByGain } from '@/domain/taxSummary'
+import { computeTaxPosition, topInstrumentsByGain } from '@/domain/taxSummary'
 import { formatINR } from '@/lib/utils'
 import { usePortfolioStore } from '@/store/portfolioStore'
 import { Button } from '@/components/ui/button'
@@ -23,6 +23,7 @@ export function OverviewPage() {
   const batches = usePortfolioStore((s) => s.batches)
   const rebuilding = usePortfolioStore((s) => s.rebuilding)
   const transactions = usePortfolioStore((s) => s.transactions)
+  const capitalLosses = usePortfolioStore((s) => s.capitalLosses)
 
   if (transactions.length === 0) {
     return (
@@ -39,7 +40,12 @@ export function OverviewPage() {
   }
 
   const realised = snapshot?.realised ?? []
-  const summary = summariseFy(realised, settings.selectedFyLabel, settings.taxRules)
+  const summary = computeTaxPosition(
+    realised,
+    settings.selectedFyLabel,
+    settings.taxRules,
+    capitalLosses,
+  )
   const top = topInstrumentsByGain(realised, settings.selectedFyLabel)
   const holdingsCount = snapshot?.holdings.length ?? 0
   const ltcgQty = snapshot?.holdings.reduce((s, h) => s + h.ltcgEligibleQty, 0) ?? 0

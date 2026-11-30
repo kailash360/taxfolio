@@ -10,6 +10,7 @@ import {
 import { getCurrentFyLabel } from '@/domain/fy'
 import { reconstructPortfolio } from '@/domain/fifo'
 import { carryForwardExpiryFy } from '@/domain/taxRulesFy'
+import { normalizeUpdateReminder, todayYmd } from '@/domain/updateReminder'
 import type {
   AppSettings,
   CapitalLossRecord,
@@ -21,6 +22,7 @@ import type {
   SimulationState,
   TaxRules,
   Transaction,
+  UpdateReminderSettings,
 } from '@/domain/types'
 import { DEFAULT_TAX_RULES } from '@/domain/types'
 import { uid } from '@/lib/utils'
@@ -40,6 +42,8 @@ interface PortfolioState {
   setSelectedFy: (label: string) => Promise<void>
   updateTaxRules: (rules: Partial<TaxRules>) => Promise<void>
   markPortfolioTourSeen: () => Promise<void>
+  updateReminderSettings: (partial: Partial<UpdateReminderSettings>) => Promise<void>
+  acknowledgeUpdateReminder: () => Promise<void>
   addImport: (batch: ImportBatch, txs: Transaction[]) => Promise<void>
   addImports: (items: Array<{ batch: ImportBatch; txs: Transaction[] }>) => Promise<void>
   deleteBatch: (batchId: string) => Promise<void>
@@ -165,6 +169,24 @@ export const usePortfolioStore = create<PortfolioState>((set, get) => ({
     set({ settings })
   },
 
+  updateReminderSettings: async (partial) => {
+    const current = normalizeUpdateReminder(get().settings.updateReminder)
+    const updateReminder = normalizeUpdateReminder({ ...current, ...partial })
+    const settings = { ...get().settings, updateReminder }
+    await db.settings.put(settings)
+    set({ settings })
+  },
+
+  acknowledgeUpdateReminder: async () => {
+    const current = normalizeUpdateReminder(get().settings.updateReminder)
+    const settings = {
+      ...get().settings,
+      updateReminder: { ...current, lastAcknowledgedOn: todayYmd() },
+    }
+    await db.settings.put(settings)
+    set({ settings })
+  },
+
   updateTaxRules: async (partial) => {
     const settings = {
       ...get().settings,
@@ -186,9 +208,12 @@ export const usePortfolioStore = create<PortfolioState>((set, get) => ({
         await db.importBatches.put(batch)
         if (txs.length > 0) await db.transactions.bulkPut(txs)
       }
+      const currentReminder = normalizeUpdateReminder(get().settings.updateReminder)
       const settings = {
         ...get().settings,
         onboardingComplete: true,
+        // Importing counts as updating holdings for the current reminder period.
+        updateReminder: { ...currentReminder, lastAcknowledgedOn: todayYmd() },
       }
       await db.settings.put(settings)
     })

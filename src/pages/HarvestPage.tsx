@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { AlertTriangle, Plus, RotateCcw, Scissors, Trash2 } from 'lucide-react'
 import { findHarvestingOpportunities } from '@/domain/opportunities'
@@ -23,6 +23,9 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+
+/** Flip to true when the harvesting simulator ships. */
+const SIMULATOR_ENABLED = false
 
 export function HarvestPage() {
   const settings = usePortfolioStore((s) => s.settings)
@@ -77,20 +80,20 @@ export function HarvestPage() {
 
   const harvestableLosses = opportunities.reduce((s, o) => s + o.potentialRealisedLoss, 0)
 
-  const simOutcome = useMemo(
-    () =>
-      runSimulation({
-        transactions,
-        sales: simulation.sales,
-        fyLabel: fy,
-        rules,
-        carryForward: capitalLosses,
-        asOfDate: asOf,
-      }),
-    [transactions, simulation.sales, fy, rules, capitalLosses, asOf],
-  )
+  const simOutcome = useMemo(() => {
+    if (!SIMULATOR_ENABLED) return null
+    return runSimulation({
+      transactions,
+      sales: simulation.sales,
+      fyLabel: fy,
+      rules,
+      carryForward: capitalLosses,
+      asOfDate: asOf,
+    })
+  }, [transactions, simulation.sales, fy, rules, capitalLosses, asOf])
 
   async function addOppToSim(opp: HarvestingOpportunity) {
+    if (!SIMULATOR_ENABLED) return
     await addSimulationSale({
       instrumentKey: opp.instrumentKey,
       instrument: opp.instrument,
@@ -108,7 +111,8 @@ export function HarvestPage() {
       <div className="rounded-xl border border-dashed border-border bg-card/50 px-6 py-16 text-center">
         <h1 className="font-display text-2xl font-semibold">Tax Harvesting</h1>
         <p className="mx-auto mt-2 max-w-md text-muted-foreground">
-          Import transactions first to review capital gains, loss opportunities and simulations.
+          Import transactions first to review capital gains, loss opportunities and carry-forward
+          losses.
         </p>
         <Button asChild className="mt-6">
           <Link to="/import/wizard">Import transactions</Link>
@@ -122,19 +126,32 @@ export function HarvestPage() {
       <div>
         <h1 className="font-display text-3xl font-semibold tracking-tight">Tax Harvesting</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          FY {fy} · Loss opportunities, simulator and carry-forward — estimates only, not tax advice
+          FY {fy} · Loss opportunities and carry-forward — estimates only, not tax advice
         </p>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Metric label="Net realised STCG" value={formatINR(position.netStcgAfterSetOff)} />
-        <Metric label="Net realised LTCG" value={formatINR(position.netLtcgAfterSetOff)} />
+        <Metric
+          label="Realised LTCG"
+          value={formatINR(position.realisedLtcg)}
+          hint="Gross long-term gains this FY (before set-off)"
+        />
+        <Metric
+          label="Realised STCG"
+          value={formatINR(position.realisedStcg)}
+          hint="Gross short-term gains this FY (before set-off)"
+        />
         <Metric
           label="Remaining LTCG exemption"
           value={formatINR(position.exemptionRemaining)}
+          hint="After set-off and §112A"
           accent
         />
-        <Metric label="Harvestable losses" value={formatINR(harvestableLosses)} />
+        <Metric
+          label="Harvestable losses"
+          value={formatINR(harvestableLosses)}
+          hint="Unrealised losses on open holdings"
+        />
       </div>
 
       <Disclaimer />
@@ -143,7 +160,7 @@ export function HarvestPage() {
         <TabsList>
           <TabsTrigger value="overview">Overview</TabsTrigger>
           <TabsTrigger value="opportunities">Opportunities</TabsTrigger>
-          <TabsTrigger value="simulator">Simulator</TabsTrigger>
+          {SIMULATOR_ENABLED && <TabsTrigger value="simulator">Simulator</TabsTrigger>}
           <TabsTrigger value="carry">Carry-forward</TabsTrigger>
         </TabsList>
 
@@ -153,11 +170,14 @@ export function HarvestPage() {
             opportunityCount={opportunities.length}
             carryCount={capitalLosses.filter((c) => c.remainingAmount > 0).length}
             onOpenOpps={() => setTab('opportunities')}
-            onOpenSim={() => setTab('simulator')}
+            onOpenSim={SIMULATOR_ENABLED ? () => setTab('simulator') : undefined}
+            simulatorEnabled={SIMULATOR_ENABLED}
           />
         </TabsContent>
 
         <TabsContent value="opportunities" className="space-y-4">
+          <OpportunitiesExplainer />
+
           <div className="flex flex-wrap items-end gap-3">
             <div className="space-y-1">
               <Label>Search</Label>
@@ -203,7 +223,7 @@ export function HarvestPage() {
                     <th className="px-3 py-2">Type</th>
                     <th className="px-3 py-2">Est. tax impact</th>
                     <th className="px-3 py-2">Why</th>
-                    <th className="px-3 py-2" />
+                    {SIMULATOR_ENABLED && <th className="px-3 py-2" />}
                   </tr>
                 </thead>
                 <tbody>
@@ -231,12 +251,14 @@ export function HarvestPage() {
                       <td className="max-w-xs px-3 py-3 text-xs text-muted-foreground">
                         {o.explanation}
                       </td>
-                      <td className="px-3 py-3">
-                        <Button size="sm" variant="outline" onClick={() => void addOppToSim(o)}>
-                          <Plus className="h-3.5 w-3.5" />
-                          Simulate
-                        </Button>
-                      </td>
+                      {SIMULATOR_ENABLED && (
+                        <td className="px-3 py-3">
+                          <Button size="sm" variant="outline" onClick={() => void addOppToSim(o)}>
+                            <Plus className="h-3.5 w-3.5" />
+                            Simulate
+                          </Button>
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>
@@ -250,20 +272,22 @@ export function HarvestPage() {
           />
         </TabsContent>
 
-        <TabsContent value="simulator" className="space-y-4">
-          <SimulatorPanel
-            holdings={snapshot?.holdings ?? []}
-            transactions={transactions}
-            sales={simulation.sales}
-            outcome={simOutcome}
-            asOf={asOf}
-            rules={rules}
-            onAdd={(sale) => void addSimulationSale(sale)}
-            onUpdate={(id, patch) => void updateSimulationSale(id, patch)}
-            onRemove={(id) => void removeSimulationSale(id)}
-            onReset={() => void resetSimulation()}
-          />
-        </TabsContent>
+        {SIMULATOR_ENABLED && simOutcome && (
+          <TabsContent value="simulator" className="space-y-4">
+            <SimulatorPanel
+              holdings={snapshot?.holdings ?? []}
+              transactions={transactions}
+              sales={simulation.sales}
+              outcome={simOutcome}
+              asOf={asOf}
+              rules={rules}
+              onAdd={(sale) => void addSimulationSale(sale)}
+              onUpdate={(id, patch) => void updateSimulationSale(id, patch)}
+              onRemove={(id) => void removeSimulationSale(id)}
+              onReset={() => void resetSimulation()}
+            />
+          </TabsContent>
+        )}
 
         <TabsContent value="carry" className="space-y-4">
           <CarryForwardPanel
@@ -280,10 +304,12 @@ export function HarvestPage() {
 function Metric({
   label,
   value,
+  hint,
   accent,
 }: {
   label: string
   value: string
+  hint?: string
   accent?: boolean
 }) {
   return (
@@ -292,6 +318,11 @@ function Metric({
         <CardDescription>{label}</CardDescription>
         <CardTitle className="text-2xl tabular-nums">{value}</CardTitle>
       </CardHeader>
+      {hint ? (
+        <CardContent>
+          <p className="text-xs text-muted-foreground">{hint}</p>
+        </CardContent>
+      ) : null}
     </Card>
   )
 }
@@ -301,11 +332,55 @@ function Disclaimer() {
     <div className="flex gap-3 rounded-lg border border-amber-500/25 bg-amber-500/5 px-4 py-3 text-sm text-muted-foreground">
       <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
       <div>
-        Simulations are estimates, not tax advice. Prices may be stale or user-provided. TaxFolio
-        does not execute trades. A harvesting opportunity is not a recommendation to sell.
-        Carry-forward losses require eligibility and timely filing under applicable law.
+        Estimates only — not tax advice. Prices may be stale or user-provided. TaxFolio does not
+        execute trades. A harvesting opportunity is not a recommendation to sell. Carry-forward
+        losses require eligibility and timely filing under applicable law.
       </div>
     </div>
+  )
+}
+
+function OpportunitiesExplainer() {
+  return (
+    <Card className="border-primary/20 bg-gradient-to-br from-primary/[0.06] to-card">
+      <CardHeader className="pb-3">
+        <CardTitle className="flex items-center gap-2 font-display text-xl">
+          <Scissors className="h-5 w-5 text-primary" />
+          What are harvesting opportunities?
+        </CardTitle>
+        <CardDescription className="max-w-3xl text-sm leading-relaxed text-foreground/85">
+          These are holdings that currently show an <strong className="font-medium text-foreground">unrealised
+          loss</strong> (mark price below FIFO cost). If you sold them, that loss could become an
+          STCL or LTCL and may offset eligible capital gains this year — reducing tax you might
+          otherwise pay.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-3 text-sm text-muted-foreground">
+        <ul className="grid gap-2 sm:grid-cols-2">
+          <li className="rounded-lg border border-border/80 bg-card/80 px-3 py-2.5">
+            <span className="font-medium text-foreground">STCL</span> — short-term loss. Can offset
+            STCG first, then eligible LTCG.
+          </li>
+          <li className="rounded-lg border border-border/80 bg-card/80 px-3 py-2.5">
+            <span className="font-medium text-foreground">LTCL</span> — long-term loss. Can offset
+            eligible LTCG only (not STCG).
+          </li>
+          <li className="rounded-lg border border-border/80 bg-card/80 px-3 py-2.5">
+            <span className="font-medium text-foreground">Est. tax impact</span> — rough tax that
+            could be avoided if the loss is usable against your current gains — not “largest loss
+            wins.”
+          </li>
+          <li className="rounded-lg border border-border/80 bg-card/80 px-3 py-2.5">
+            <span className="font-medium text-foreground">Price source</span> — ledger mark or a
+            price you entered, with its date. Never treated as a live market quote.
+          </li>
+        </ul>
+        <p className="text-xs">
+          This list helps you spot candidates. It does not tell you to sell — investment and tax
+          decisions remain yours.
+        </p>
+      </CardContent>
+    </Card>
   )
 }
 
@@ -315,34 +390,106 @@ function OverviewPanel({
   carryCount,
   onOpenOpps,
   onOpenSim,
+  simulatorEnabled,
 }: {
   position: ReturnType<typeof computeTaxPosition>
   opportunityCount: number
   carryCount: number
   onOpenOpps: () => void
-  onOpenSim: () => void
+  onOpenSim?: () => void
+  simulatorEnabled: boolean
 }) {
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       <Card>
         <CardHeader>
           <CardTitle>Tax position</CardTitle>
-          <CardDescription>After current-year and carry-forward set-off</CardDescription>
+          <CardDescription className="leading-relaxed">
+            Gross gains are what you realised this FY. Losses are then set off (STCL can reduce STCG
+            then LTCG; LTCL only reduces LTCG). What remains may use the §112A exemption before tax
+            is estimated.
+          </CardDescription>
         </CardHeader>
-        <CardContent className="space-y-2 text-sm">
-          <Row label="Realised STCG" value={formatINR(position.realisedStcg)} />
-          <Row label="Realised STCL" value={formatINR(position.realisedStcl)} />
-          <Row label="Net STCG after set-off" value={formatINR(position.netStcgAfterSetOff)} />
-          <Row label="Taxable STCG" value={formatINR(position.taxableStcg)} />
-          <div className="my-2 border-t border-border" />
-          <Row label="Realised LTCG" value={formatINR(position.realisedLtcg)} />
-          <Row label="Realised LTCL" value={formatINR(position.realisedLtcl)} />
-          <Row label="Net LTCG after set-off" value={formatINR(position.netLtcgAfterSetOff)} />
-          <Row label="§112A exemption used" value={formatINR(position.exemptionUsed)} />
-          <Row label="Exemption remaining" value={formatINR(position.exemptionRemaining)} />
-          <Row label="Taxable LTCG" value={formatINR(position.taxableLtcg)} />
-          <div className="my-2 border-t border-border" />
-          <Row label="Estimated CGT" value={formatINR(position.estimatedTax)} strong />
+        <CardContent className="space-y-4 text-sm">
+          <PositionSection
+            title="Short-term"
+            blurb="STCG after short-term losses. Leftover STCL may also reduce LTCG below."
+          >
+            <Row
+              label="Realised STCG (gross)"
+              value={formatINR(position.realisedStcg)}
+              hint="Sum of short-term gains before set-off"
+            />
+            <Row
+              label="Realised STCL"
+              value={formatINR(position.realisedStcl)}
+              hint="Short-term losses this FY (STCG first, then LTCG)"
+            />
+            <Row
+              label="Net STCG after set-off"
+              value={formatINR(position.netStcgAfterSetOff)}
+              hint="STCG left after STCL is applied"
+            />
+            <Row
+              label="Taxable STCG"
+              value={formatINR(position.taxableStcg)}
+              hint="Same as net STCG after set-off for listed equity"
+            />
+          </PositionSection>
+
+          <PositionSection
+            title="Long-term"
+            blurb="Listed equity LTCG after long-term losses and any leftover STCL."
+          >
+            <Row
+              label="Realised LTCG (gross)"
+              value={formatINR(position.realisedLtcg)}
+              hint="Sum of long-term gains before any loss set-off"
+            />
+            <Row
+              label="Realised LTCL"
+              value={formatINR(position.realisedLtcl)}
+              hint="Long-term losses this FY (offset LTCG only)"
+            />
+            <Row
+              label="Net LTCG after set-off"
+              value={formatINR(position.netLtcgAfterSetOff)}
+              hint="LTCG left after LTCL and eligible STCL are applied"
+            />
+            <Row
+              label="§112A exemption used"
+              value={formatINR(position.exemptionUsed)}
+              hint="Portion of the yearly LTCG exemption applied to the net above"
+            />
+            <Row
+              label="Exemption remaining"
+              value={formatINR(position.exemptionRemaining)}
+              hint="Unused §112A headroom still available this FY"
+            />
+            <Row
+              label="Taxable LTCG"
+              value={formatINR(position.taxableLtcg)}
+              hint="Net LTCG after set-off, minus exemption used"
+            />
+          </PositionSection>
+
+          <div className="border-t border-border pt-3">
+            <Row
+              label="Estimated CGT"
+              value={formatINR(position.estimatedTax)}
+              hint="Taxable STCG × STCG rate + taxable LTCG × LTCG rate (estimate, not advice)"
+              strong
+            />
+          </div>
+
+          {position.netLtcgAfterSetOff === 0 &&
+            position.netStcgAfterSetOff === 0 &&
+            (position.realisedLtcg > 0 || position.realisedStcg > 0) && (
+              <p className="rounded-md border border-border bg-muted/30 px-3 py-2 text-xs leading-relaxed text-muted-foreground">
+                Gross gains are non-zero, but losses fully offset them — so net gains, taxable
+                amounts, and estimated tax are ₹0. See “Set-off applied” for the exact allocation.
+              </p>
+            )}
         </CardContent>
       </Card>
       <Card>
@@ -359,9 +506,11 @@ function OverviewPanel({
           </p>
           <div className="flex flex-wrap gap-2">
             <Button onClick={onOpenOpps}>View opportunities</Button>
-            <Button variant="outline" onClick={onOpenSim}>
-              Open simulator
-            </Button>
+            {simulatorEnabled && onOpenSim ? (
+              <Button variant="outline" onClick={onOpenSim}>
+                Open simulator
+              </Button>
+            ) : null}
           </div>
           {position.utilisations.length > 0 && (
             <div className="rounded-md border border-border bg-muted/30 p-3">
@@ -384,11 +533,48 @@ function OverviewPanel({
   )
 }
 
-function Row({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
+function PositionSection({
+  title,
+  blurb,
+  children,
+}: {
+  title: string
+  blurb: string
+  children: ReactNode
+}) {
   return (
-    <div className="flex items-center justify-between gap-3">
-      <span className="text-muted-foreground">{label}</span>
-      <span className={`tabular-nums ${strong ? 'font-semibold' : 'font-medium'}`}>{value}</span>
+    <div className="space-y-2">
+      <div>
+        <p className="text-xs font-semibold uppercase tracking-wide text-primary">{title}</p>
+        <p className="mt-0.5 text-xs text-muted-foreground">{blurb}</p>
+      </div>
+      <div className="space-y-2">{children}</div>
+    </div>
+  )
+}
+
+function Row({
+  label,
+  value,
+  hint,
+  strong,
+}: {
+  label: string
+  value: string
+  hint?: string
+  strong?: boolean
+}) {
+  return (
+    <div className="flex items-start justify-between gap-3">
+      <div className="min-w-0">
+        <span className={strong ? 'font-medium text-foreground' : 'text-muted-foreground'}>
+          {label}
+        </span>
+        {hint ? <p className="mt-0.5 text-[11px] leading-snug text-muted-foreground/90">{hint}</p> : null}
+      </div>
+      <span className={`shrink-0 tabular-nums ${strong ? 'font-semibold' : 'font-medium'}`}>
+        {value}
+      </span>
     </div>
   )
 }

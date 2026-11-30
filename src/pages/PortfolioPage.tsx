@@ -5,7 +5,7 @@ import { HelpCircle, Sparkles } from 'lucide-react'
 import type { Holding } from '@/domain/types'
 import { PortfolioTableTour } from '@/components/portfolio/PortfolioTableTour'
 import { TaxfreeProfitBreakdown } from '@/components/portfolio/TaxfreeProfitBreakdown'
-import { summariseFy } from '@/domain/taxSummary'
+import { computeTaxPosition } from '@/domain/taxSummary'
 import { explainTaxfreeProfit, type TaxfreeProfitExplanation } from '@/domain/taxfreeProfit'
 import { usePortfolioStore } from '@/store/portfolioStore'
 import { formatINR, formatQty } from '@/lib/utils'
@@ -18,6 +18,7 @@ export function PortfolioPage() {
   const snapshot = usePortfolioStore((s) => s.snapshot)
   const settings = usePortfolioStore((s) => s.settings)
   const transactions = usePortfolioStore((s) => s.transactions)
+  const capitalLosses = usePortfolioStore((s) => s.capitalLosses)
   const markPortfolioTourSeen = usePortfolioStore((s) => s.markPortfolioTourSeen)
   const [q, setQ] = useState('')
   const [openKey, setOpenKey] = useState<string | null>(null)
@@ -36,10 +37,11 @@ export function PortfolioPage() {
   }, [snapshot, q])
 
   const harvestInsight = useMemo(() => {
-    const summary = summariseFy(
+    const summary = computeTaxPosition(
       snapshot?.realised ?? [],
       settings.selectedFyLabel,
       settings.taxRules,
+      capitalLosses,
     )
     const ltcgEligibleQty =
       snapshot?.holdings.reduce((s, h) => s + h.ltcgEligibleQty, 0) ?? 0
@@ -55,7 +57,7 @@ export function PortfolioPage() {
       ratePercent: settings.taxRules.ltcgRatePercent,
       fyLabel: settings.selectedFyLabel,
     }
-  }, [snapshot, settings])
+  }, [snapshot, settings, capitalLosses])
 
   const taxfreeExplanations = useMemo(() => {
     return explainTaxfreeProfit(

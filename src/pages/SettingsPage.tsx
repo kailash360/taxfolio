@@ -1,6 +1,12 @@
 import { useRef, useState } from 'react'
 import type { BackupPayload } from '@/db/schema'
 import { listRecentFyLabels } from '@/domain/fy'
+import {
+  buildUpdateReminderIcs,
+  describeUpdateReminder,
+  normalizeUpdateReminder,
+} from '@/domain/updateReminder'
+import type { UpdateReminderCadence } from '@/domain/types'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { useConfirmDialog } from '@/hooks/useConfirmDialog'
 import { usePortfolioStore } from '@/store/portfolioStore'
@@ -20,9 +26,11 @@ export function SettingsPage() {
   const settings = usePortfolioStore((s) => s.settings)
   const setSelectedFy = usePortfolioStore((s) => s.setSelectedFy)
   const updateTaxRules = usePortfolioStore((s) => s.updateTaxRules)
+  const updateReminderSettings = usePortfolioStore((s) => s.updateReminderSettings)
   const clearAll = usePortfolioStore((s) => s.clearAll)
   const downloadBackup = usePortfolioStore((s) => s.downloadBackup)
   const restoreBackup = usePortfolioStore((s) => s.restoreBackup)
+  const reminder = normalizeUpdateReminder(settings.updateReminder)
   const fileRef = useRef<HTMLInputElement>(null)
   const [message, setMessage] = useState<string | null>(null)
   const { confirm, setBusy, dialogProps } = useConfirmDialog()
@@ -160,6 +168,105 @@ export function SettingsPage() {
               }
             />
           </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Update reminders</CardTitle>
+          <CardDescription>
+            Local nudge to re-import tradebooks so holdings stay current. Works offline in this
+            browser; optional OS notification if you allow it.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="space-y-2">
+            <Label>Schedule</Label>
+            <Select
+              value={reminder.cadence}
+              onValueChange={(v) =>
+                void updateReminderSettings({ cadence: v as UpdateReminderCadence })
+              }
+            >
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="off">Off</SelectItem>
+                <SelectItem value="daily">Daily</SelectItem>
+                <SelectItem value="monthly">Monthly on the 1st</SelectItem>
+                <SelectItem value="yearly">Yearly on a selected date</SelectItem>
+              </SelectContent>
+            </Select>
+            <p className="text-xs text-muted-foreground">{describeUpdateReminder(reminder)}</p>
+          </div>
+
+          {reminder.cadence === 'yearly' && (
+            <div className="space-y-2">
+              <Label>Yearly date</Label>
+              <Input
+                type="date"
+                value={`2024-${reminder.yearlyMonthDay}`}
+                onChange={(e) => {
+                  const value = e.target.value
+                  // HTML date → keep MM-DD only (year is a placeholder)
+                  const md = value.slice(5)
+                  if (md.length === 5) void updateReminderSettings({ yearlyMonthDay: md })
+                }}
+              />
+              <p className="text-xs text-muted-foreground">
+                Reminds you on this month and day every year (e.g. 1 Apr for the new FY).
+              </p>
+            </div>
+          )}
+
+          <label className="flex items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="mt-1"
+              checked={reminder.browserNotifications}
+              onChange={(e) => {
+                const checked = e.target.checked
+                void (async () => {
+                  if (checked && typeof Notification !== 'undefined') {
+                    const permission = await Notification.requestPermission()
+                    if (permission !== 'granted') {
+                      setMessage(
+                        'Browser notifications were not granted. You will still see an in-app reminder.',
+                      )
+                      await updateReminderSettings({ browserNotifications: false })
+                      return
+                    }
+                  }
+                  await updateReminderSettings({ browserNotifications: checked })
+                })()
+              }}
+            />
+            <span>
+              Also show a browser notification when TaxFolio is open and a reminder is due
+            </span>
+          </label>
+
+          {(reminder.cadence === 'monthly' || reminder.cadence === 'yearly') && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                const ics = buildUpdateReminderIcs(reminder)
+                if (!ics) return
+                const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' })
+                const url = URL.createObjectURL(blob)
+                const a = document.createElement('a')
+                a.href = url
+                a.download = `taxfolio-update-reminder-${reminder.cadence}.ics`
+                a.click()
+                URL.revokeObjectURL(url)
+              }}
+            >
+              Download calendar (.ics) reminder
+            </Button>
+          )}
         </CardContent>
       </Card>
 

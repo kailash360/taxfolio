@@ -25,6 +25,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { listRecentFyLabels } from '@/domain/fy'
+import { UpdateReminderBanner } from '@/components/UpdateReminderBanner'
 
 const nav: Array<{
   to: string
@@ -124,6 +125,7 @@ export function AppShell() {
         </header>
 
         <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 md:px-8">
+          <UpdateReminderBanner />
           <Outlet />
         </main>
         <footer className="border-t border-border px-4 py-3 text-xs text-muted-foreground md:hidden">

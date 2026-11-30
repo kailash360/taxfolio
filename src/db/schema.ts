@@ -26,6 +26,14 @@ const backupSchema = z.object({
     }),
     onboardingComplete: z.boolean(),
     portfolioTourSeen: z.boolean().optional(),
+    updateReminder: z
+      .object({
+        cadence: z.enum(['off', 'daily', 'monthly', 'yearly']),
+        yearlyMonthDay: z.string(),
+        browserNotifications: z.boolean(),
+        lastAcknowledgedOn: z.string().optional(),
+      })
+      .optional(),
   }),
   transactions: z.array(z.record(z.string(), z.unknown())),
   importBatches: z.array(z.record(z.string(), z.unknown())),
