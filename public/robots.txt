@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://taxfolio-iota.vercel.app/sitemap.xml

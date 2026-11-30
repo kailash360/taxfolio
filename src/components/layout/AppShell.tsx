@@ -7,6 +7,14 @@ import {
   List,
   Settings,
 } from 'lucide-react'
+
+function GitHubIcon({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M12 2C6.477 2 2 6.586 2 12.253c0 4.537 2.865 8.382 6.839 9.738.5.094.683-.222.683-.492 0-.243-.01-1.047-.014-1.9-2.782.618-3.37-1.37-3.37-1.37-.454-1.182-1.11-1.497-1.11-1.497-.908-.636.069-.623.069-.623 1.004.072 1.533 1.057 1.533 1.057.892 1.568 2.341 1.115 2.91.853.091-.663.35-1.115.636-1.372-2.22-.26-4.555-1.14-4.555-5.073 0-1.12.39-2.037 1.029-2.755-.103-.26-.447-1.305.098-2.72 0 0 .84-.275 2.75 1.05A9.35 9.35 0 0 1 12 7.16a9.35 9.35 0 0 1 2.504.345c1.909-1.325 2.748-1.05 2.748-1.05.546 1.415.202 2.46.1 2.72.64.718 1.028 1.634 1.028 2.755 0 3.943-2.338 4.81-4.566 5.064.359.317.679.943.679 1.902 0 1.373-.012 2.48-.012 2.817 0 .273.18.592.688.491A10.28 10.28 0 0 0 22 12.253C22 6.586 17.523 2 12 2Z" />
+    </svg>
+  )
+}
 import { cn } from '@/lib/utils'
 import { usePortfolioStore } from '@/store/portfolioStore'
 import {
@@ -81,8 +89,17 @@ export function AppShell() {
             </NavLink>
           ))}
         </nav>
-        <div className="border-t border-white/10 px-5 py-4 text-xs text-sidebar-foreground/60">
-          Data stays on your device
+        <div className="mt-auto border-t border-white/10 px-5 py-4">
+          <p className="text-xs text-sidebar-foreground/60">Data stays on your device</p>
+          <a
+            href="https://github.com/kailash360"
+            target="_blank"
+            rel="noopener noreferrer me"
+            className="mt-3 inline-flex items-center gap-2 text-xs text-sidebar-foreground/80 transition hover:text-white"
+          >
+            <GitHubIcon className="h-3.5 w-3.5" />
+            github.com/kailash360
+          </a>
         </div>
       </aside>
 
@@ -109,6 +126,17 @@ export function AppShell() {
         <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 md:px-8">
           <Outlet />
         </main>
+        <footer className="border-t border-border px-4 py-3 text-xs text-muted-foreground md:hidden">
+          <a
+            href="https://github.com/kailash360"
+            target="_blank"
+            rel="noopener noreferrer me"
+            className="inline-flex items-center gap-1.5 hover:text-foreground"
+          >
+            <GitHubIcon className="h-3.5 w-3.5" />
+            github.com/kailash360
+          </a>
+        </footer>
       </div>
 
       <nav className="fixed inset-x-0 bottom-0 z-40 flex border-t border-border bg-card/95 backdrop-blur md:hidden">
