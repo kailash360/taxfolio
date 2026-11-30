@@ -1,0 +1,85 @@
+import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { format, subDays } from 'date-fns'
+import { MemoryRouter } from 'react-router-dom'
+import { reconstructPortfolio } from '@/domain/fifo'
+import { taxfreeProfitByHolding } from '@/domain/taxfreeProfit'
+import type { Transaction } from '@/domain/types'
+import { DEFAULT_TAX_RULES } from '@/domain/types'
+import { formatINR } from '@/lib/utils'
+import { usePortfolioStore } from '@/store/portfolioStore'
+import { PortfolioPage } from './PortfolioPage'
+
+function tx(
+  partial: Omit<Transaction, 'fees' | 'source' | 'duplicateKey' | 'batchId'> &
+    Partial<Pick<Transaction, 'fees'>>,
+): Transaction {
+  return {
+    fees: 0,
+    source: 'Generic CSV/Excel',
+    batchId: 'b1',
+    duplicateKey: `${partial.id}`,
+    ...partial,
+  }
+}
+
+describe('portfolio holdings table', () => {
+  it('shows Taxfree Profit as the last column', async () => {
+    const asOf = new Date().toISOString().slice(0, 10)
+    const recent = format(subDays(new Date(), 20), 'yyyy-MM-dd')
+    const transactions = [
+      tx({
+        id: '1',
+        date: '2020-01-01',
+        instrument: 'HDFC Bank',
+        type: 'BUY',
+        quantity: 10,
+        price: 100,
+      }),
+      tx({
+        id: '2',
+        date: recent,
+        instrument: 'HDFC Bank',
+        type: 'BUY',
+        quantity: 1,
+        price: 180,
+      }),
+    ]
+    const snapshot = reconstructPortfolio(transactions, DEFAULT_TAX_RULES, asOf)
+    const expected = taxfreeProfitByHolding(
+      snapshot.holdings,
+      transactions,
+      125000,
+      asOf,
+    )
+
+    usePortfolioStore.setState({
+      hydrated: true,
+      snapshot,
+      transactions,
+      settings: {
+        id: 'settings',
+        selectedFyLabel: '2026–27',
+        taxRules: { ...DEFAULT_TAX_RULES },
+        onboardingComplete: true,
+        portfolioTourSeen: true,
+      },
+    })
+
+    render(
+      <MemoryRouter>
+        <PortfolioPage />
+      </MemoryRouter>,
+    )
+
+    const headers = screen.getAllByRole('columnheader').map((el) => el.textContent)
+    expect(headers.at(-1)).toBe('Taxfree Profit')
+
+    const profit = expected.get(snapshot.holdings[0].instrumentKey) ?? 0
+    expect(profit).toBeGreaterThan(0)
+    expect(screen.getByText(formatINR(profit))).toBeInTheDocument()
+
+    await userEvent.click(screen.getByText('HDFC Bank'))
+    expect(screen.getByText('Purchase lots')).toBeInTheDocument()
+  })
+})

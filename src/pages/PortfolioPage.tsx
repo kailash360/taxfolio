@@ -5,6 +5,7 @@ import { HelpCircle, Sparkles } from 'lucide-react'
 import type { Holding } from '@/domain/types'
 import { PortfolioTableTour } from '@/components/portfolio/PortfolioTableTour'
 import { summariseFy } from '@/domain/taxSummary'
+import { taxfreeProfitByHolding } from '@/domain/taxfreeProfit'
 import { usePortfolioStore } from '@/store/portfolioStore'
 import { formatINR, formatQty } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -15,6 +16,7 @@ import { Input } from '@/components/ui/input'
 export function PortfolioPage() {
   const snapshot = usePortfolioStore((s) => s.snapshot)
   const settings = usePortfolioStore((s) => s.settings)
+  const transactions = usePortfolioStore((s) => s.transactions)
   const markPortfolioTourSeen = usePortfolioStore((s) => s.markPortfolioTourSeen)
   const [q, setQ] = useState('')
   const [openKey, setOpenKey] = useState<string | null>(null)
@@ -53,6 +55,16 @@ export function PortfolioPage() {
       fyLabel: settings.selectedFyLabel,
     }
   }, [snapshot, settings])
+
+  const taxfreeProfit = useMemo(() => {
+    return taxfreeProfitByHolding(
+      snapshot?.holdings ?? [],
+      transactions,
+      harvestInsight.exemptionRemaining,
+      asOf,
+      settings.taxRules,
+    )
+  }, [snapshot?.holdings, transactions, harvestInsight.exemptionRemaining, asOf, settings.taxRules])
 
   useEffect(() => {
     if (!snapshot?.holdings.length) return
@@ -117,7 +129,7 @@ export function PortfolioPage() {
           <CardDescription>Click a row to inspect purchase lots</CardDescription>
         </CardHeader>
         <CardContent className="overflow-x-auto">
-          <table className="w-full min-w-[720px] text-left text-sm">
+          <table className="w-full min-w-[860px] text-left text-sm">
             <thead className="border-b border-border text-xs text-muted-foreground">
               <tr>
                 <th className="pb-2 pr-3 font-medium" data-tour="tour-col-instrument">
@@ -132,8 +144,11 @@ export function PortfolioPage() {
                 <th className="pb-2 pr-3 font-medium" data-tour="tour-col-cost-basis">
                   Cost basis
                 </th>
-                <th className="pb-2 font-medium" data-tour="tour-col-ltcg">
+                <th className="pb-2 pr-3 font-medium" data-tour="tour-col-ltcg">
                   LTCG eligible
+                </th>
+                <th className="pb-2 font-medium whitespace-nowrap" data-tour="tour-col-taxfree">
+                  Taxfree Profit
                 </th>
               </tr>
             </thead>
@@ -145,6 +160,7 @@ export function PortfolioPage() {
                   open={openKey === h.instrumentKey}
                   asOf={asOf}
                   ltcgDays={settings.taxRules.ltcgHoldingDays}
+                  taxfreeProfit={taxfreeProfit.get(h.instrumentKey) ?? 0}
                   onToggle={() =>
                     setOpenKey((k) => (k === h.instrumentKey ? null : h.instrumentKey))
                   }
@@ -245,12 +261,14 @@ function HoldingRows({
   open,
   asOf,
   ltcgDays,
+  taxfreeProfit,
   onToggle,
 }: {
   holding: Holding
   open: boolean
   asOf: string
   ltcgDays: number
+  taxfreeProfit: number
   onToggle: () => void
 }) {
   return (
@@ -266,9 +284,16 @@ function HoldingRows({
         <td className="py-3 pr-3 tabular-nums">{formatQty(h.quantity)}</td>
         <td className="py-3 pr-3 tabular-nums">{formatINR(h.avgCost)}</td>
         <td className="py-3 pr-3 tabular-nums">{formatINR(h.totalCost)}</td>
-        <td className="py-3">
+        <td className="py-3 pr-3">
           {h.ltcgEligibleQty > 0 ? (
             <Badge variant="success">{formatQty(h.ltcgEligibleQty)} units</Badge>
+          ) : (
+            <span className="text-muted-foreground">—</span>
+          )}
+        </td>
+        <td className="py-3 tabular-nums">
+          {taxfreeProfit > 0 ? (
+            formatINR(taxfreeProfit)
           ) : (
             <span className="text-muted-foreground">—</span>
           )}
@@ -276,7 +301,7 @@ function HoldingRows({
       </tr>
       {open && (
         <tr>
-          <td colSpan={5} className="bg-muted/30 px-3 py-4">
+          <td colSpan={6} className="bg-muted/30 px-3 py-4">
             <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
               Purchase lots
             </p>

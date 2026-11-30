@@ -40,6 +40,11 @@ const STEPS: TourStep[] = [
     body: 'Units held long enough to count as long-term if you sold today. These are the ones that usually matter for tax-efficient harvesting.',
   },
   {
+    target: 'tour-col-taxfree',
+    title: 'Taxfree Profit',
+    body: 'Long-term gain on those eligible lots, marked to the latest price in your trades, that still fits inside this year’s unused LTCG exemption. When the total gain is larger than the exemption, holdings share it in proportion to their gain.',
+  },
+  {
     target: 'tour-portfolio-rows',
     title: 'Click a row for lots',
     body: 'Open any row to see each purchase lot: buy date, qty left, days held, and whether it’s LTCG or still short-term. That’s the detail behind the summary.',
