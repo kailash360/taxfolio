@@ -35,7 +35,7 @@ const nav: Array<{
   { to: '/', label: 'Home', icon: LayoutDashboard, end: true },
   { to: '/import', label: 'Import', icon: Upload },
   { to: '/portfolio', label: 'Portfolio', icon: Briefcase },
-  { to: '/harvest', label: 'Harvest', icon: Scissors },
+  { to: '/harvest', label: 'Tax Harvesting', icon: Scissors },
   { to: '/transactions', label: 'Transactions', icon: List },
   { to: '/settings', label: 'Settings', icon: Settings },
 ]

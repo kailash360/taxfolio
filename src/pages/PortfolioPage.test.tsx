@@ -73,6 +73,7 @@ describe('portfolio holdings table', () => {
     )
 
     const headers = screen.getAllByRole('columnheader').map((el) => el.textContent)
+    expect(headers).toContain('Total Value')
     expect(headers.at(-1)).toBe('Taxfree Profit')
 
     const profit = expected.get(snapshot.holdings[0].instrumentKey) ?? 0
@@ -81,5 +82,9 @@ describe('portfolio holdings table', () => {
 
     await userEvent.click(screen.getByText('HDFC Bank'))
     expect(screen.getByText('Purchase lots')).toBeInTheDocument()
+    expect(screen.getByText('How Taxfree Profit is calculated')).toBeInTheDocument()
+    expect(screen.getByText(/10 × \(/)).toBeInTheDocument()
+    expect(screen.getByText(/held under/)).toBeInTheDocument()
+    expect(screen.getByText(/Taxfree Profit is the full/)).toBeInTheDocument()
   })
 })

@@ -31,8 +31,8 @@ const STEPS: TourStep[] = [
   },
   {
     target: 'tour-col-cost-basis',
-    title: 'Cost basis',
-    body: 'Total money still invested in this holding (roughly qty × avg cost, including allocated fees). Useful as “what did I put in?”',
+    title: 'Total Value',
+    body: 'Total value still invested in this holding — quantity × average cost, including allocated fees. This is what you put in, not today’s market price.',
   },
   {
     target: 'tour-col-ltcg',
@@ -47,7 +47,7 @@ const STEPS: TourStep[] = [
   {
     target: 'tour-portfolio-rows',
     title: 'Click a row for lots',
-    body: 'Open any row to see each purchase lot: buy date, qty left, days held, and whether it’s LTCG or still short-term. That’s the detail behind the summary.',
+    body: 'Open any row to see each purchase lot, and the working for Taxfree Profit: latest trade price, which lots count, and how the exemption is applied.',
   },
 ]
 

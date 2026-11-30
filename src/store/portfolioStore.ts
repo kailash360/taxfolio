@@ -9,14 +9,21 @@ import {
 } from '@/db/schema'
 import { getCurrentFyLabel } from '@/domain/fy'
 import { reconstructPortfolio } from '@/domain/fifo'
+import { carryForwardExpiryFy } from '@/domain/taxRulesFy'
 import type {
   AppSettings,
+  CapitalLossRecord,
   ImportBatch,
+  LossFilingStatus,
   PortfolioSnapshot,
+  PriceSnapshot,
+  SimulationSale,
+  SimulationState,
   TaxRules,
   Transaction,
 } from '@/domain/types'
 import { DEFAULT_TAX_RULES } from '@/domain/types'
+import { uid } from '@/lib/utils'
 import type { RebuildError, RebuildRequest, RebuildResponse } from '@/workers/portfolio.worker'
 
 interface PortfolioState {
@@ -26,6 +33,9 @@ interface PortfolioState {
   transactions: Transaction[]
   batches: ImportBatch[]
   snapshot: PortfolioSnapshot | null
+  capitalLosses: CapitalLossRecord[]
+  priceSnapshots: PriceSnapshot[]
+  simulation: SimulationState
   hydrate: () => Promise<void>
   setSelectedFy: (label: string) => Promise<void>
   updateTaxRules: (rules: Partial<TaxRules>) => Promise<void>
@@ -37,6 +47,17 @@ interface PortfolioState {
   clearAll: () => Promise<void>
   downloadBackup: () => Promise<void>
   restoreBackup: (payload: BackupPayload) => Promise<void>
+  upsertCapitalLoss: (
+    input: Omit<CapitalLossRecord, 'id' | 'remainingAmount' | 'expiryFyLabel' | 'createdAt' | 'updatedAt' | 'source'> & {
+      id?: string
+    },
+  ) => Promise<void>
+  deleteCapitalLoss: (id: string) => Promise<void>
+  upsertPriceSnapshot: (input: Omit<PriceSnapshot, 'id' | 'updatedAt'> & { id?: string }) => Promise<void>
+  addSimulationSale: (sale: Omit<SimulationSale, 'id'> & { id?: string }) => Promise<void>
+  updateSimulationSale: (id: string, patch: Partial<SimulationSale>) => Promise<void>
+  removeSimulationSale: (id: string) => Promise<void>
+  resetSimulation: () => Promise<void>
 }
 
 const emptySettings: AppSettings = {
@@ -45,6 +66,12 @@ const emptySettings: AppSettings = {
   taxRules: { ...DEFAULT_TAX_RULES },
   onboardingComplete: false,
 }
+
+const emptySimulation = (): SimulationState => ({
+  id: 'simulation',
+  sales: [],
+  updatedAt: new Date().toISOString(),
+})
 
 async function rebuildViaWorker(
   transactions: Transaction[],
@@ -99,18 +126,27 @@ export const usePortfolioStore = create<PortfolioState>((set, get) => ({
   transactions: [],
   batches: [],
   snapshot: null,
+  capitalLosses: [],
+  priceSnapshots: [],
+  simulation: emptySimulation(),
 
   hydrate: async () => {
     const settings = await ensureSettings()
     const transactions = await db.transactions.orderBy('date').toArray()
     const batches = await db.importBatches.orderBy('importedAt').reverse().toArray()
     const portfolio = await db.portfolio.get('portfolio')
+    const capitalLosses = await db.capitalLosses.toArray()
+    const priceSnapshots = await db.priceSnapshots.toArray()
+    const simulation = (await db.simulation.get('simulation')) ?? emptySimulation()
     set({
       hydrated: true,
       settings,
       transactions,
       batches,
       snapshot: portfolio ?? null,
+      capitalLosses,
+      priceSnapshots,
+      simulation,
     })
     if (!portfolio && transactions.length > 0) {
       await get().rebuild()
@@ -195,6 +231,9 @@ export const usePortfolioStore = create<PortfolioState>((set, get) => ({
       transactions: [],
       batches: [],
       snapshot: null,
+      capitalLosses: [],
+      priceSnapshots: [],
+      simulation: emptySimulation(),
     })
   },
 
@@ -214,5 +253,88 @@ export const usePortfolioStore = create<PortfolioState>((set, get) => ({
   restoreBackup: async (payload) => {
     await importBackup(payload)
     await get().hydrate()
+  },
+
+  upsertCapitalLoss: async (input) => {
+    const now = new Date().toISOString()
+    const remaining = Math.max(0, input.originalAmount - input.previouslyUtilised)
+    const existing = input.id ? await db.capitalLosses.get(input.id) : undefined
+    const record: CapitalLossRecord = {
+      id: input.id ?? uid('loss'),
+      originFyLabel: input.originFyLabel,
+      lossType: input.lossType,
+      originalAmount: input.originalAmount,
+      previouslyUtilised: input.previouslyUtilised,
+      remainingAmount: remaining,
+      filingStatus: input.filingStatus as LossFilingStatus,
+      carryForwardEligible: input.carryForwardEligible,
+      expiryFyLabel: carryForwardExpiryFy(input.originFyLabel),
+      notes: input.notes,
+      source: 'manual',
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now,
+    }
+    await db.capitalLosses.put(record)
+    const capitalLosses = await db.capitalLosses.toArray()
+    set({ capitalLosses })
+  },
+
+  deleteCapitalLoss: async (id) => {
+    await db.capitalLosses.delete(id)
+    const capitalLosses = await db.capitalLosses.toArray()
+    set({ capitalLosses })
+  },
+
+  upsertPriceSnapshot: async (input) => {
+    const record: PriceSnapshot = {
+      id: input.id ?? uid('px'),
+      instrumentKey: input.instrumentKey,
+      instrument: input.instrument,
+      isin: input.isin,
+      price: input.price,
+      asOfDate: input.asOfDate,
+      source: input.source,
+      notes: input.notes,
+      updatedAt: new Date().toISOString(),
+    }
+    await db.priceSnapshots.put(record)
+    const priceSnapshots = await db.priceSnapshots.toArray()
+    set({ priceSnapshots })
+  },
+
+  addSimulationSale: async (sale) => {
+    const next: SimulationState = {
+      id: 'simulation',
+      sales: [...get().simulation.sales, { ...sale, id: sale.id ?? uid('sim') }],
+      updatedAt: new Date().toISOString(),
+    }
+    await db.simulation.put(next)
+    set({ simulation: next })
+  },
+
+  updateSimulationSale: async (id, patch) => {
+    const next: SimulationState = {
+      id: 'simulation',
+      sales: get().simulation.sales.map((s) => (s.id === id ? { ...s, ...patch } : s)),
+      updatedAt: new Date().toISOString(),
+    }
+    await db.simulation.put(next)
+    set({ simulation: next })
+  },
+
+  removeSimulationSale: async (id) => {
+    const next: SimulationState = {
+      id: 'simulation',
+      sales: get().simulation.sales.filter((s) => s.id !== id),
+      updatedAt: new Date().toISOString(),
+    }
+    await db.simulation.put(next)
+    set({ simulation: next })
+  },
+
+  resetSimulation: async () => {
+    const next = emptySimulation()
+    await db.simulation.put(next)
+    set({ simulation: next })
   },
 }))

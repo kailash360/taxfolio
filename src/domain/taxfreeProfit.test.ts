@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { reconstructPortfolio } from './fifo'
-import { taxfreeProfitByHolding } from './taxfreeProfit'
+import { explainTaxfreeProfit, taxfreeProfitByHolding } from './taxfreeProfit'
 import type { Transaction } from './types'
 import { DEFAULT_TAX_RULES } from './types'
 
@@ -48,6 +48,12 @@ describe('taxfree profit', () => {
     )
     // Mark is the later buy at 180. Only the 2024 lot is long-term: 10 * (180 - 100).
     expect(profits.get(snapshot.holdings[0].instrumentKey)).toBeCloseTo(800)
+    const explained = explainTaxfreeProfit(snapshot.holdings, transactions, 125000, AS_OF)
+    const row = explained.get(snapshot.holdings[0].instrumentKey)!
+    expect(row.markPrice).toBe(180)
+    expect(row.markDate).toBe('2026-11-01')
+    expect(row.lots.filter((lot) => lot.eligible)).toHaveLength(1)
+    expect(row.lots.find((lot) => lot.eligible)?.gain).toBeCloseTo(800)
   })
 
   it('shares the remaining exemption in proportion to unrealised LTCG', () => {

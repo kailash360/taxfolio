@@ -4,8 +4,9 @@ import { differenceInCalendarDays, parseISO } from 'date-fns'
 import { HelpCircle, Sparkles } from 'lucide-react'
 import type { Holding } from '@/domain/types'
 import { PortfolioTableTour } from '@/components/portfolio/PortfolioTableTour'
+import { TaxfreeProfitBreakdown } from '@/components/portfolio/TaxfreeProfitBreakdown'
 import { summariseFy } from '@/domain/taxSummary'
-import { taxfreeProfitByHolding } from '@/domain/taxfreeProfit'
+import { explainTaxfreeProfit, type TaxfreeProfitExplanation } from '@/domain/taxfreeProfit'
 import { usePortfolioStore } from '@/store/portfolioStore'
 import { formatINR, formatQty } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -56,8 +57,8 @@ export function PortfolioPage() {
     }
   }, [snapshot, settings])
 
-  const taxfreeProfit = useMemo(() => {
-    return taxfreeProfitByHolding(
+  const taxfreeExplanations = useMemo(() => {
+    return explainTaxfreeProfit(
       snapshot?.holdings ?? [],
       transactions,
       harvestInsight.exemptionRemaining,
@@ -142,7 +143,7 @@ export function PortfolioPage() {
                   Avg cost
                 </th>
                 <th className="pb-2 pr-3 font-medium" data-tour="tour-col-cost-basis">
-                  Cost basis
+                  Total Value
                 </th>
                 <th className="pb-2 pr-3 font-medium" data-tour="tour-col-ltcg">
                   LTCG eligible
@@ -160,7 +161,8 @@ export function PortfolioPage() {
                   open={openKey === h.instrumentKey}
                   asOf={asOf}
                   ltcgDays={settings.taxRules.ltcgHoldingDays}
-                  taxfreeProfit={taxfreeProfit.get(h.instrumentKey) ?? 0}
+                  taxfreeProfit={taxfreeExplanations.get(h.instrumentKey)?.taxfreeProfit ?? 0}
+                  taxfreeExplanation={taxfreeExplanations.get(h.instrumentKey) ?? null}
                   onToggle={() =>
                     setOpenKey((k) => (k === h.instrumentKey ? null : h.instrumentKey))
                   }
@@ -262,6 +264,7 @@ function HoldingRows({
   asOf,
   ltcgDays,
   taxfreeProfit,
+  taxfreeExplanation,
   onToggle,
 }: {
   holding: Holding
@@ -269,6 +272,7 @@ function HoldingRows({
   asOf: string
   ltcgDays: number
   taxfreeProfit: number
+  taxfreeExplanation: TaxfreeProfitExplanation | null
   onToggle: () => void
 }) {
   return (
@@ -339,6 +343,9 @@ function HoldingRows({
                 })}
               </tbody>
             </table>
+            {taxfreeExplanation && (
+              <TaxfreeProfitBreakdown explanation={taxfreeExplanation} ltcgDays={ltcgDays} />
+            )}
           </td>
         </tr>
       )}

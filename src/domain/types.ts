@@ -135,6 +135,78 @@ export interface FyTaxSummary {
   matchCount: number
 }
 
+/** Full tax position after set-off + §112A exemption (extends summariseFy). */
+export interface LossUtilisationLine {
+  source: 'current-year' | 'carry-forward'
+  lossType: 'STCL' | 'LTCL'
+  against: 'STCG' | 'LTCG'
+  amount: number
+  originFyLabel?: string
+  recordId?: string
+}
+
+export interface FyTaxPosition extends FyTaxSummary {
+  netStcgAfterSetOff: number
+  netLtcgAfterSetOff: number
+  unusedCurrentStcl: number
+  unusedCurrentLtcl: number
+  taxableStcg: number
+  estimatedTaxLtcg: number
+  estimatedTaxStcg: number
+  estimatedTax: number
+  utilisations: LossUtilisationLine[]
+  ruleNotes: string
+}
+
+export type LossFilingStatus = 'filed-on-time' | 'not-filed' | 'unknown'
+
+export interface CapitalLossRecord {
+  id: string
+  originFyLabel: string
+  lossType: 'STCL' | 'LTCL'
+  originalAmount: number
+  previouslyUtilised: number
+  remainingAmount: number
+  filingStatus: LossFilingStatus
+  carryForwardEligible: boolean
+  expiryFyLabel: string
+  notes?: string
+  source: 'manual' | 'imported'
+  createdAt: string
+  updatedAt: string
+}
+
+export type PriceSourceKind = 'ledger-latest' | 'manual' | 'snapshot'
+
+export interface PriceSnapshot {
+  id: string
+  instrumentKey: string
+  instrument: string
+  isin?: string
+  price: number
+  asOfDate: string
+  source: PriceSourceKind
+  notes?: string
+  updatedAt: string
+}
+
+export interface SimulationSale {
+  id: string
+  instrumentKey: string
+  instrument: string
+  isin?: string
+  quantity: number
+  price: number
+  priceDate: string
+  priceSource: PriceSourceKind
+}
+
+export interface SimulationState {
+  id: 'simulation'
+  sales: SimulationSale[]
+  updatedAt: string
+}
+
 export type StandardField =
   | 'date'
   | 'instrument'

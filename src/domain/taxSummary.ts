@@ -1,56 +1,43 @@
 import { isDateInFy } from './fy'
-import type { FyTaxSummary, RealisedMatch, TaxRules } from './types'
+import { computeFyTaxPosition } from './setOff'
+import type {
+  CapitalLossRecord,
+  FyTaxPosition,
+  FyTaxSummary,
+  RealisedMatch,
+  TaxRules,
+} from './types'
 import { DEFAULT_TAX_RULES } from './types'
 
+/** Backward-compatible FY summary (same-bucket net + §112A). Prefer computeTaxPosition. */
 export function summariseFy(
   realised: RealisedMatch[],
   fyLabel: string,
   rules: TaxRules = DEFAULT_TAX_RULES,
 ): FyTaxSummary {
-  const matches = realised.filter((m) => isDateInFy(m.sellDate, fyLabel))
-
-  let realisedLtcg = 0
-  let realisedStcg = 0
-  let realisedLtcl = 0
-  let realisedStcl = 0
-
-  for (const m of matches) {
-    switch (m.kind) {
-      case 'LTCG':
-        realisedLtcg += m.gain
-        break
-      case 'STCG':
-        realisedStcg += m.gain
-        break
-      case 'LTCL':
-        realisedLtcl += Math.abs(m.gain)
-        break
-      case 'STCL':
-        realisedStcl += Math.abs(m.gain)
-        break
-    }
-  }
-
-  const netLtcg = realisedLtcg - realisedLtcl
-  const netStcg = realisedStcg - realisedStcl
-  const positiveLtcgForExemption = Math.max(0, netLtcg)
-  const exemptionUsed = Math.min(rules.ltcgExemptionLimit, positiveLtcgForExemption)
-  const exemptionRemaining = Math.max(0, rules.ltcgExemptionLimit - exemptionUsed)
-  const taxableLtcg = Math.max(0, positiveLtcgForExemption - exemptionUsed)
-
+  const position = computeTaxPosition(realised, fyLabel, rules)
   return {
-    fyLabel,
-    realisedLtcg,
-    realisedStcg,
-    realisedLtcl,
-    realisedStcl,
-    netLtcg,
-    netStcg,
-    exemptionUsed,
-    exemptionRemaining,
-    taxableLtcg,
-    matchCount: matches.length,
+    fyLabel: position.fyLabel,
+    realisedLtcg: position.realisedLtcg,
+    realisedStcg: position.realisedStcg,
+    realisedLtcl: position.realisedLtcl,
+    realisedStcl: position.realisedStcl,
+    netLtcg: position.netLtcg,
+    netStcg: position.netStcg,
+    exemptionUsed: position.exemptionUsed,
+    exemptionRemaining: position.exemptionRemaining,
+    taxableLtcg: position.taxableLtcg,
+    matchCount: position.matchCount,
   }
+}
+
+export function computeTaxPosition(
+  realised: RealisedMatch[],
+  fyLabel: string,
+  rules: TaxRules = DEFAULT_TAX_RULES,
+  carryForward: CapitalLossRecord[] = [],
+): FyTaxPosition {
+  return computeFyTaxPosition({ realised, fyLabel, rules, carryForward })
 }
 
 export function topInstrumentsByGain(
