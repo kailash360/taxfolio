@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { differenceInCalendarDays, format, parseISO } from 'date-fns'
-import { ArrowDown, ArrowUp, ArrowUpDown, HelpCircle, Sparkles } from 'lucide-react'
+import { ArrowDown, ArrowUp, ArrowUpDown, Download, HelpCircle, Sparkles } from 'lucide-react'
 import type { Holding, TaxRules } from '@/domain/types'
 import { PortfolioTableTour } from '@/components/portfolio/PortfolioTableTour'
 import { TaxfreeProfitBreakdown } from '@/components/portfolio/TaxfreeProfitBreakdown'
@@ -14,6 +14,7 @@ import {
   classifyAssetKind,
   type AssetKind,
 } from '@/domain/instrument'
+import { downloadPortfolioExcel } from '@/domain/portfolioExport'
 import { computeTaxPosition } from '@/domain/taxSummary'
 import { explainTaxfreeProfit, type TaxfreeProfitExplanation } from '@/domain/taxfreeProfit'
 import { usePortfolioStore } from '@/store/portfolioStore'
@@ -173,6 +174,24 @@ export function PortfolioPage() {
           >
             <HelpCircle className="h-4 w-4" />
             Explain columns
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() =>
+              downloadPortfolioExcel(
+                holdings.map((holding) => ({
+                  holding,
+                  taxfreeProfit:
+                    taxfreeExplanations.get(holding.instrumentKey)?.taxfreeProfit ?? 0,
+                })),
+                { asOf, taxRules: settings.taxRules },
+              )
+            }
+          >
+            <Download className="h-4 w-4" />
+            Download Excel
           </Button>
           <Input
             className="max-w-xs"
