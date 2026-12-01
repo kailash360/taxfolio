@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
+import { Analytics } from '@vercel/analytics/react'
 import { AppShell } from '@/components/layout/AppShell'
 import { WelcomePage } from '@/pages/WelcomePage'
 import { OverviewPage } from '@/pages/OverviewPage'
@@ -34,18 +35,21 @@ export default function App() {
   }
 
   return (
-    <Routes>
-      <Route element={<AppShell />}>
-        <Route index element={<HomePage />} />
-        <Route path="overview" element={<Navigate to="/" replace />} />
-        <Route path="import" element={<ImportPage />} />
-        <Route path="import/wizard" element={<ImportWizardPage />} />
-        <Route path="portfolio" element={<PortfolioPage />} />
-        <Route path="harvest" element={<HarvestPage />} />
-        <Route path="transactions" element={<TransactionsPage />} />
-        <Route path="settings" element={<SettingsPage />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Route>
-    </Routes>
+    <>
+      <Routes>
+        <Route element={<AppShell />}>
+          <Route index element={<HomePage />} />
+          <Route path="overview" element={<Navigate to="/" replace />} />
+          <Route path="import" element={<ImportPage />} />
+          <Route path="import/wizard" element={<ImportWizardPage />} />
+          <Route path="portfolio" element={<PortfolioPage />} />
+          <Route path="harvest" element={<HarvestPage />} />
+          <Route path="transactions" element={<TransactionsPage />} />
+          <Route path="settings" element={<SettingsPage />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Route>
+      </Routes>
+      <Analytics />
+    </>
   )
 }
