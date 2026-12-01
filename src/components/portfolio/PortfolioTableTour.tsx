@@ -17,7 +17,7 @@ const STEPS: TourStep[] = [
   {
     target: 'tour-col-instrument',
     title: 'Instrument',
-    body: 'The company or fund name. ISIN (when available) sits underneath so the same security stays matched across brokers.',
+    body: 'The company or fund name. Underneath: ISIN (when available) and the instrument type — stock, mutual fund, bond, govt security, and related — inferred from the Indian ISIN or a mutual-fund statement import.',
   },
   {
     target: 'tour-col-qty',

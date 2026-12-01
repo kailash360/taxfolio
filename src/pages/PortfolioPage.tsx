@@ -1,7 +1,7 @@
-import { Fragment, useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { differenceInCalendarDays, format, parseISO } from 'date-fns'
-import { HelpCircle, Sparkles } from 'lucide-react'
+import { ArrowDown, ArrowUp, ArrowUpDown, HelpCircle, Sparkles } from 'lucide-react'
 import type { Holding, TaxRules } from '@/domain/types'
 import { PortfolioTableTour } from '@/components/portfolio/PortfolioTableTour'
 import { TaxfreeProfitBreakdown } from '@/components/portfolio/TaxfreeProfitBreakdown'
@@ -9,14 +9,31 @@ import {
   ltcgEligibleFromDate,
   upcomingLtcgByDate,
 } from '@/domain/holdingPeriod'
+import {
+  assetKindLabel,
+  classifyAssetKind,
+  type AssetKind,
+} from '@/domain/instrument'
 import { computeTaxPosition } from '@/domain/taxSummary'
 import { explainTaxfreeProfit, type TaxfreeProfitExplanation } from '@/domain/taxfreeProfit'
 import { usePortfolioStore } from '@/store/portfolioStore'
-import { formatINR, formatQty } from '@/lib/utils'
+import { cn, formatINR, formatQty } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
+
+type SortColumn =
+  | 'instrument'
+  | 'qty'
+  | 'avgCost'
+  | 'totalValue'
+  | 'ltcg'
+  | 'taxfree'
+
+type SortDirection = 'asc' | 'desc'
+
+type SortState = { column: SortColumn; direction: SortDirection }
 
 export function PortfolioPage() {
   const snapshot = usePortfolioStore((s) => s.snapshot)
@@ -27,18 +44,8 @@ export function PortfolioPage() {
   const [q, setQ] = useState('')
   const [openKey, setOpenKey] = useState<string | null>(null)
   const [tourOpen, setTourOpen] = useState(false)
+  const [sort, setSort] = useState<SortState>({ column: 'instrument', direction: 'asc' })
   const asOf = new Date().toISOString().slice(0, 10)
-
-  const holdings = useMemo(() => {
-    const list = snapshot?.holdings ?? []
-    if (!q.trim()) return list
-    const needle = q.trim().toLowerCase()
-    return list.filter(
-      (h) =>
-        h.instrument.toLowerCase().includes(needle) ||
-        h.isin?.toLowerCase().includes(needle),
-    )
-  }, [snapshot, q])
 
   const harvestInsight = useMemo(() => {
     const summary = computeTaxPosition(
@@ -72,6 +79,34 @@ export function PortfolioPage() {
       settings.taxRules,
     )
   }, [snapshot?.holdings, transactions, harvestInsight.exemptionRemaining, asOf, settings.taxRules])
+
+  const holdings = useMemo(() => {
+    const list = snapshot?.holdings ?? []
+    const filtered = !q.trim()
+      ? list
+      : list.filter((h) => {
+          const needle = q.trim().toLowerCase()
+          return (
+            h.instrument.toLowerCase().includes(needle) ||
+            h.isin?.toLowerCase().includes(needle)
+          )
+        })
+
+    const dir = sort.direction === 'asc' ? 1 : -1
+    return [...filtered].sort((a, b) => {
+      const cmp = compareHoldings(
+        a,
+        b,
+        sort.column,
+        asOf,
+        settings.taxRules,
+        taxfreeExplanations.get(a.instrumentKey)?.taxfreeProfit ?? 0,
+        taxfreeExplanations.get(b.instrumentKey)?.taxfreeProfit ?? 0,
+      )
+      if (cmp !== 0) return cmp * dir
+      return a.instrument.localeCompare(b.instrument)
+    })
+  }, [snapshot, q, sort, asOf, settings.taxRules, taxfreeExplanations])
 
   const totals = useMemo(() => {
     let quantity = 0
@@ -153,30 +188,53 @@ export function PortfolioPage() {
       <Card data-tour="tour-portfolio-intro">
         <CardHeader>
           <CardTitle>{holdings.length} holdings</CardTitle>
-          <CardDescription>Click a row to inspect purchase lots</CardDescription>
+          <CardDescription>
+            Click a column header to sort · click a row to inspect purchase lots
+          </CardDescription>
         </CardHeader>
         <CardContent className="overflow-x-auto">
           <table className="w-full min-w-[860px] text-left text-sm">
             <thead className="border-b border-border text-xs text-muted-foreground">
               <tr>
-                <th className="pb-2 pr-3 font-medium" data-tour="tour-col-instrument">
+                <SortableTh
+                  column="instrument"
+                  sort={sort}
+                  onSort={setSort}
+                  tourId="tour-col-instrument"
+                >
                   Instrument
-                </th>
-                <th className="pb-2 pr-3 font-medium" data-tour="tour-col-qty">
+                </SortableTh>
+                <SortableTh column="qty" sort={sort} onSort={setSort} tourId="tour-col-qty">
                   Qty
-                </th>
-                <th className="pb-2 pr-3 font-medium" data-tour="tour-col-avg-cost">
+                </SortableTh>
+                <SortableTh
+                  column="avgCost"
+                  sort={sort}
+                  onSort={setSort}
+                  tourId="tour-col-avg-cost"
+                >
                   Avg cost
-                </th>
-                <th className="pb-2 pr-3 font-medium" data-tour="tour-col-cost-basis">
+                </SortableTh>
+                <SortableTh
+                  column="totalValue"
+                  sort={sort}
+                  onSort={setSort}
+                  tourId="tour-col-cost-basis"
+                >
                   Total Value
-                </th>
-                <th className="pb-2 pr-3 font-medium" data-tour="tour-col-ltcg">
+                </SortableTh>
+                <SortableTh column="ltcg" sort={sort} onSort={setSort} tourId="tour-col-ltcg">
                   LTCG eligible
-                </th>
-                <th className="pb-2 font-medium whitespace-nowrap" data-tour="tour-col-taxfree">
+                </SortableTh>
+                <SortableTh
+                  column="taxfree"
+                  sort={sort}
+                  onSort={setSort}
+                  tourId="tour-col-taxfree"
+                  className="whitespace-nowrap"
+                >
                   Taxfree Profit
-                </th>
+                </SortableTh>
               </tr>
             </thead>
             <tbody data-tour="tour-portfolio-rows">
@@ -232,6 +290,106 @@ export function PortfolioPage() {
         onSkip={() => void finishTour()}
       />
     </div>
+  )
+}
+
+function holdingAssetKind(holding: Holding): AssetKind {
+  return classifyAssetKind({
+    isin: holding.isin,
+    sources: holding.lots.map((lot) => lot.source),
+  })
+}
+
+function compareHoldings(
+  a: Holding,
+  b: Holding,
+  column: SortColumn,
+  asOf: string,
+  taxRules: TaxRules,
+  taxfreeA: number,
+  taxfreeB: number,
+): number {
+  switch (column) {
+    case 'instrument':
+      return a.instrument.localeCompare(b.instrument)
+    case 'qty':
+      return a.quantity - b.quantity
+    case 'avgCost':
+      return a.avgCost - b.avgCost
+    case 'totalValue':
+      return a.totalCost - b.totalCost
+    case 'ltcg': {
+      if (a.ltcgEligibleQty !== b.ltcgEligibleQty) {
+        return a.ltcgEligibleQty - b.ltcgEligibleQty
+      }
+      const nextA = upcomingLtcgByDate(a.lots, asOf, taxRules)[0]?.eligibleFrom ?? '\uffff'
+      const nextB = upcomingLtcgByDate(b.lots, asOf, taxRules)[0]?.eligibleFrom ?? '\uffff'
+      return nextA.localeCompare(nextB)
+    }
+    case 'taxfree':
+      return taxfreeA - taxfreeB
+  }
+}
+
+function SortableTh({
+  column,
+  sort,
+  onSort,
+  children,
+  tourId,
+  className,
+}: {
+  column: SortColumn
+  sort: SortState
+  onSort: (next: SortState) => void
+  children: ReactNode
+  tourId?: string
+  className?: string
+}) {
+  const active = sort.column === column
+  const ariaSort = active
+    ? sort.direction === 'asc'
+      ? 'ascending'
+      : 'descending'
+    : 'none'
+
+  function toggle() {
+    if (!active) {
+      onSort({ column, direction: 'asc' })
+      return
+    }
+    onSort({
+      column,
+      direction: sort.direction === 'asc' ? 'desc' : 'asc',
+    })
+  }
+
+  return (
+    <th
+      className={cn('pb-2 pr-3 font-medium', className)}
+      data-tour={tourId}
+      aria-sort={ariaSort}
+    >
+      <button
+        type="button"
+        onClick={toggle}
+        className={cn(
+          'inline-flex items-center gap-1 rounded-sm transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+          active ? 'text-foreground' : 'text-muted-foreground',
+        )}
+      >
+        {children}
+        {active ? (
+          sort.direction === 'asc' ? (
+            <ArrowUp className="h-3.5 w-3.5 shrink-0" aria-hidden />
+          ) : (
+            <ArrowDown className="h-3.5 w-3.5 shrink-0" aria-hidden />
+          )
+        ) : (
+          <ArrowUpDown className="h-3.5 w-3.5 shrink-0 opacity-40" aria-hidden />
+        )}
+      </button>
+    </th>
   )
 }
 
@@ -315,6 +473,30 @@ function formatShortDate(isoDate: string): string {
   return format(parseISO(isoDate), 'd MMM yyyy')
 }
 
+function InstrumentMeta({ holding }: { holding: Holding }) {
+  const kind = holdingAssetKind(holding)
+  if (!holding.isin && kind === 'unknown') return null
+  return (
+    <div className="mt-1 flex flex-wrap items-center gap-2">
+      {holding.isin && (
+        <span className="text-[13px] leading-none tabular-nums text-muted-foreground">
+          {holding.isin}
+        </span>
+      )}
+      <AssetKindBadge kind={kind} />
+    </div>
+  )
+}
+
+function AssetKindBadge({ kind }: { kind: AssetKind }) {
+  if (kind === 'unknown') return null
+  return (
+    <span className="inline-flex items-center rounded-md bg-muted px-2 py-0.5 text-[11px] font-medium leading-none text-foreground/80">
+      {assetKindLabel(kind)}
+    </span>
+  )
+}
+
 function LtcgEligibleCell({
   holding,
   asOf,
@@ -368,9 +550,11 @@ function HoldingRows({
         className="cursor-pointer border-b border-border/70 hover:bg-muted/40"
         onClick={onToggle}
       >
-        <td className="py-3 pr-3">
-          <div className="font-medium">{h.instrument}</div>
-          {h.isin && <div className="text-xs text-muted-foreground">{h.isin}</div>}
+        <td className="py-3.5 pr-4">
+          <div className="text-[15px] font-semibold leading-snug tracking-tight text-foreground">
+            {h.instrument}
+          </div>
+          <InstrumentMeta holding={h} />
         </td>
         <td className="py-3 pr-3 tabular-nums">{formatQty(h.quantity)}</td>
         <td className="py-3 pr-3 tabular-nums">{formatINR(h.avgCost)}</td>

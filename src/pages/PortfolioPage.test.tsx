@@ -67,6 +67,66 @@ describe('portfolio holdings table', () => {
     expect(screen.getByText(new RegExp(`by ${eligibleDate}`))).toBeInTheDocument()
   })
 
+  it('sorts holdings when a column header is clicked', async () => {
+    const asOf = new Date().toISOString().slice(0, 10)
+    const transactions = [
+      tx({
+        id: 'a',
+        date: '2020-01-01',
+        instrument: 'Alpha',
+        type: 'BUY',
+        quantity: 2,
+        price: 10,
+      }),
+      tx({
+        id: 'b',
+        date: '2020-01-01',
+        instrument: 'Beta',
+        type: 'BUY',
+        quantity: 9,
+        price: 10,
+      }),
+    ]
+    const snapshot = reconstructPortfolio(transactions, DEFAULT_TAX_RULES, asOf)
+
+    usePortfolioStore.setState({
+      hydrated: true,
+      snapshot,
+      transactions,
+      settings: {
+        id: 'settings',
+        selectedFyLabel: '2026–27',
+        taxRules: { ...DEFAULT_TAX_RULES },
+        onboardingComplete: true,
+        portfolioTourSeen: true,
+      },
+    })
+
+    render(
+      <MemoryRouter>
+        <PortfolioPage />
+      </MemoryRouter>,
+    )
+
+    const names = () =>
+      screen.getAllByRole('row').flatMap((row) => {
+        const cell = row.querySelector('td:first-child .font-semibold')
+        return cell?.textContent ? [cell.textContent] : []
+      })
+
+    expect(names()).toEqual(['Alpha', 'Beta'])
+
+    await userEvent.click(screen.getByRole('button', { name: /^Qty/i }))
+    expect(names()).toEqual(['Alpha', 'Beta'])
+
+    await userEvent.click(screen.getByRole('button', { name: /^Qty/i }))
+    expect(names()).toEqual(['Beta', 'Alpha'])
+    expect(screen.getByRole('columnheader', { name: /^Qty/i })).toHaveAttribute(
+      'aria-sort',
+      'descending',
+    )
+  })
+
   it('shows Taxfree Profit as the last column', async () => {
     const asOf = new Date().toISOString().slice(0, 10)
     const recent = format(subDays(new Date(), 20), 'yyyy-MM-dd')
