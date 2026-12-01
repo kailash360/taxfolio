@@ -78,7 +78,9 @@ describe('portfolio holdings table', () => {
 
     const profit = expected.get(snapshot.holdings[0].instrumentKey) ?? 0
     expect(profit).toBeGreaterThan(0)
-    expect(screen.getByText(formatINR(profit))).toBeInTheDocument()
+    // Row value and totals footer both show the same amount for a single holding.
+    expect(screen.getAllByText(formatINR(profit)).length).toBeGreaterThanOrEqual(2)
+    expect(screen.getByText('Total')).toBeInTheDocument()
 
     await userEvent.click(screen.getByText('HDFC Bank'))
     expect(screen.getByText('Purchase lots')).toBeInTheDocument()

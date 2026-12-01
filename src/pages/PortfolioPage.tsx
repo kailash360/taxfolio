@@ -69,6 +69,26 @@ export function PortfolioPage() {
     )
   }, [snapshot?.holdings, transactions, harvestInsight.exemptionRemaining, asOf, settings.taxRules])
 
+  const totals = useMemo(() => {
+    let quantity = 0
+    let totalCost = 0
+    let ltcgEligibleQty = 0
+    let taxfreeProfit = 0
+    for (const h of holdings) {
+      quantity += h.quantity
+      totalCost += h.totalCost
+      ltcgEligibleQty += h.ltcgEligibleQty
+      taxfreeProfit += taxfreeExplanations.get(h.instrumentKey)?.taxfreeProfit ?? 0
+    }
+    return {
+      quantity,
+      totalCost,
+      avgCost: quantity > 0 ? totalCost / quantity : 0,
+      ltcgEligibleQty,
+      taxfreeProfit,
+    }
+  }, [holdings, taxfreeExplanations])
+
   useEffect(() => {
     if (!snapshot?.holdings.length) return
     if (settings.portfolioTourSeen) return
@@ -171,6 +191,33 @@ export function PortfolioPage() {
                 />
               ))}
             </tbody>
+            <tfoot>
+              <tr className="border-t-2 border-border bg-muted/50 font-medium">
+                <td className="py-3 pr-3">Total</td>
+                <td className="py-3 pr-3 tabular-nums">{formatQty(totals.quantity)}</td>
+                <td className="py-3 pr-3 tabular-nums text-muted-foreground">
+                  {formatINR(totals.avgCost)}
+                  <span className="ml-1 text-[10px] font-normal uppercase tracking-wide">
+                    avg
+                  </span>
+                </td>
+                <td className="py-3 pr-3 tabular-nums">{formatINR(totals.totalCost)}</td>
+                <td className="py-3 pr-3">
+                  {totals.ltcgEligibleQty > 0 ? (
+                    <Badge variant="success">{formatQty(totals.ltcgEligibleQty)} units</Badge>
+                  ) : (
+                    <span className="text-muted-foreground">—</span>
+                  )}
+                </td>
+                <td className="py-3 tabular-nums">
+                  {totals.taxfreeProfit > 0 ? (
+                    formatINR(totals.taxfreeProfit)
+                  ) : (
+                    <span className="text-muted-foreground">—</span>
+                  )}
+                </td>
+              </tr>
+            </tfoot>
           </table>
         </CardContent>
       </Card>
