@@ -1,10 +1,14 @@
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { differenceInCalendarDays, parseISO } from 'date-fns'
+import { differenceInCalendarDays, format, parseISO } from 'date-fns'
 import { HelpCircle, Sparkles } from 'lucide-react'
-import type { Holding } from '@/domain/types'
+import type { Holding, TaxRules } from '@/domain/types'
 import { PortfolioTableTour } from '@/components/portfolio/PortfolioTableTour'
 import { TaxfreeProfitBreakdown } from '@/components/portfolio/TaxfreeProfitBreakdown'
+import {
+  ltcgEligibleFromDate,
+  upcomingLtcgByDate,
+} from '@/domain/holdingPeriod'
 import { computeTaxPosition } from '@/domain/taxSummary'
 import { explainTaxfreeProfit, type TaxfreeProfitExplanation } from '@/domain/taxfreeProfit'
 import { usePortfolioStore } from '@/store/portfolioStore'
@@ -182,7 +186,7 @@ export function PortfolioPage() {
                   holding={h}
                   open={openKey === h.instrumentKey}
                   asOf={asOf}
-                  ltcgDays={settings.taxRules.ltcgHoldingDays}
+                  taxRules={settings.taxRules}
                   taxfreeProfit={taxfreeExplanations.get(h.instrumentKey)?.taxfreeProfit ?? 0}
                   taxfreeExplanation={taxfreeExplanations.get(h.instrumentKey) ?? null}
                   onToggle={() =>
@@ -307,11 +311,44 @@ function HarvestOpportunityBanner({
   )
 }
 
+function formatShortDate(isoDate: string): string {
+  return format(parseISO(isoDate), 'd MMM yyyy')
+}
+
+function LtcgEligibleCell({
+  holding,
+  asOf,
+  taxRules,
+}: {
+  holding: Holding
+  asOf: string
+  taxRules: TaxRules
+}) {
+  if (holding.ltcgEligibleQty > 0) {
+    return <Badge variant="success">{formatQty(holding.ltcgEligibleQty)} units</Badge>
+  }
+
+  const upcoming = upcomingLtcgByDate(holding.lots, asOf, taxRules)
+  const next = upcoming[0]
+  if (!next) {
+    return <span className="text-muted-foreground">—</span>
+  }
+
+  return (
+    <div className="text-xs leading-snug text-muted-foreground">
+      <span className="font-medium tabular-nums text-foreground">
+        {formatQty(next.quantity)}
+      </span>{' '}
+      by {formatShortDate(next.eligibleFrom)}
+    </div>
+  )
+}
+
 function HoldingRows({
   holding: h,
   open,
   asOf,
-  ltcgDays,
+  taxRules,
   taxfreeProfit,
   taxfreeExplanation,
   onToggle,
@@ -319,11 +356,12 @@ function HoldingRows({
   holding: Holding
   open: boolean
   asOf: string
-  ltcgDays: number
+  taxRules: TaxRules
   taxfreeProfit: number
   taxfreeExplanation: TaxfreeProfitExplanation | null
   onToggle: () => void
 }) {
+  const ltcgDays = taxRules.ltcgHoldingDays
   return (
     <Fragment>
       <tr
@@ -338,11 +376,7 @@ function HoldingRows({
         <td className="py-3 pr-3 tabular-nums">{formatINR(h.avgCost)}</td>
         <td className="py-3 pr-3 tabular-nums">{formatINR(h.totalCost)}</td>
         <td className="py-3 pr-3">
-          {h.ltcgEligibleQty > 0 ? (
-            <Badge variant="success">{formatQty(h.ltcgEligibleQty)} units</Badge>
-          ) : (
-            <span className="text-muted-foreground">—</span>
-          )}
+          <LtcgEligibleCell holding={h} asOf={asOf} taxRules={taxRules} />
         </td>
         <td className="py-3 tabular-nums">
           {taxfreeProfit > 0 ? (
@@ -373,6 +407,9 @@ function HoldingRows({
                 {h.lots.map((lot) => {
                   const days = differenceInCalendarDays(parseISO(asOf), parseISO(lot.buyDate))
                   const eligible = days >= ltcgDays
+                  const eligibleFrom = eligible
+                    ? null
+                    : ltcgEligibleFromDate(lot.buyDate, taxRules)
                   return (
                     <tr key={lot.id} className="border-t border-border/50">
                       <td className="py-1.5 pr-2">{lot.buyDate}</td>
@@ -384,7 +421,9 @@ function HoldingRows({
                         {eligible ? (
                           <Badge variant="success">LTCG eligible</Badge>
                         ) : (
-                          <Badge variant="secondary">STCG if sold</Badge>
+                          <Badge variant="secondary">
+                            STCG · LTCG from {formatShortDate(eligibleFrom!)}
+                          </Badge>
                         )}
                       </td>
                     </tr>

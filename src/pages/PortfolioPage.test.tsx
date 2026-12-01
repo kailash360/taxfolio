@@ -1,8 +1,9 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { format, subDays } from 'date-fns'
+import { format, parseISO, subDays } from 'date-fns'
 import { MemoryRouter } from 'react-router-dom'
 import { reconstructPortfolio } from '@/domain/fifo'
+import { ltcgEligibleFromDate } from '@/domain/holdingPeriod'
 import { taxfreeProfitByHolding } from '@/domain/taxfreeProfit'
 import type { Transaction } from '@/domain/types'
 import { DEFAULT_TAX_RULES } from '@/domain/types'
@@ -24,6 +25,48 @@ function tx(
 }
 
 describe('portfolio holdings table', () => {
+  it('shows when short-term units become LTCG eligible', () => {
+    const asOf = new Date().toISOString().slice(0, 10)
+    const recent = format(subDays(new Date(), 20), 'yyyy-MM-dd')
+    const transactions = [
+      tx({
+        id: 'st-1',
+        date: recent,
+        instrument: 'Recent Buy Co',
+        type: 'BUY',
+        quantity: 4,
+        price: 50,
+      }),
+    ]
+    const snapshot = reconstructPortfolio(transactions, DEFAULT_TAX_RULES, asOf)
+
+    usePortfolioStore.setState({
+      hydrated: true,
+      snapshot,
+      transactions,
+      settings: {
+        id: 'settings',
+        selectedFyLabel: '2026–27',
+        taxRules: { ...DEFAULT_TAX_RULES },
+        onboardingComplete: true,
+        portfolioTourSeen: true,
+      },
+    })
+
+    render(
+      <MemoryRouter>
+        <PortfolioPage />
+      </MemoryRouter>,
+    )
+
+    const eligibleDate = format(
+      parseISO(ltcgEligibleFromDate(recent, DEFAULT_TAX_RULES)),
+      'd MMM yyyy',
+    )
+    expect(screen.getByText('Recent Buy Co')).toBeInTheDocument()
+    expect(screen.getByText(new RegExp(`by ${eligibleDate}`))).toBeInTheDocument()
+  })
+
   it('shows Taxfree Profit as the last column', async () => {
     const asOf = new Date().toISOString().slice(0, 10)
     const recent = format(subDays(new Date(), 20), 'yyyy-MM-dd')

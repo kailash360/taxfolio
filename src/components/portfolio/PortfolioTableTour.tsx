@@ -37,7 +37,7 @@ const STEPS: TourStep[] = [
   {
     target: 'tour-col-ltcg',
     title: 'LTCG eligible',
-    body: 'Units held long enough to count as long-term if you sold today. These are the ones that usually matter for tax-efficient harvesting.',
+    body: 'Units held long enough to count as long-term if you sold today. If none qualify yet, this shows the next tranche that will become LTCG-eligible and when — expand the row for every lot.',
   },
   {
     target: 'tour-col-taxfree',
