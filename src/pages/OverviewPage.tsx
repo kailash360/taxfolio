@@ -15,8 +15,6 @@ import { formatINR } from '@/lib/utils'
 import { usePortfolioStore } from '@/store/portfolioStore'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Badge } from '@/components/ui/badge'
-
 export function OverviewPage() {
   const settings = usePortfolioStore((s) => s.settings)
   const snapshot = usePortfolioStore((s) => s.snapshot)
@@ -69,25 +67,58 @@ export function OverviewPage() {
         <Metric
           label="Realised LTCG"
           value={formatINR(summary.realisedLtcg)}
-          hint="Long-term gains this FY"
+          hint="Gross long-term gains this FY"
         />
         <Metric
           label="Realised STCG"
           value={formatINR(summary.realisedStcg)}
-          hint="Short-term gains this FY"
+          hint="Gross short-term gains this FY"
+        />
+        <Metric
+          label="Realised LTCL"
+          value={formatINR(summary.realisedLtcl)}
+          hint="Long-term losses (offset LTCG only)"
+        />
+        <Metric
+          label="Realised STCL"
+          value={formatINR(summary.realisedStcl)}
+          hint="Short-term losses (STCG first, then LTCG)"
+        />
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <Metric
+          label="Net LTCG after set-off"
+          value={formatINR(summary.netLtcgAfterSetOff)}
+          hint="Gross LTCG minus LTCL and leftover STCL"
+        />
+        <Metric
+          label="Net STCG after set-off"
+          value={formatINR(summary.netStcgAfterSetOff)}
+          hint="Gross STCG minus STCL"
         />
         <Metric
           label="Exemption remaining"
           value={formatINR(summary.exemptionRemaining)}
-          hint={`of ${formatINR(settings.taxRules.ltcgExemptionLimit)}`}
+          hint={`of ${formatINR(settings.taxRules.ltcgExemptionLimit)} · applies to net LTCG`}
           accent
         />
         <Metric
           label="Taxable LTCG"
           value={formatINR(summary.taxableLtcg)}
-          hint="After exemption headroom"
+          hint="Net LTCG after set-off and §112A exemption"
         />
       </div>
+
+      {summary.realisedLtcg > 0 &&
+        summary.netLtcgAfterSetOff === 0 &&
+        summary.exemptionRemaining === settings.taxRules.ltcgExemptionLimit && (
+          <p className="rounded-lg border border-border bg-muted/40 px-4 py-3 text-sm text-muted-foreground">
+            Gross LTCG is {formatINR(summary.realisedLtcg)}, but losses fully offset it — so net LTCG
+            is ₹0 and the full §112A exemption ({formatINR(settings.taxRules.ltcgExemptionLimit)}) is
+            still unused. See Tax Harvesting for the set-off breakdown.
+          </p>
+        )}
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">
@@ -138,12 +169,6 @@ export function OverviewPage() {
                   : '—'
               }
             />
-            <div className="pt-2">
-              <Badge variant="secondary">
-                Losses: LTCL {formatINR(summary.realisedLtcl)} · STCL{' '}
-                {formatINR(summary.realisedStcl)}
-              </Badge>
-            </div>
           </CardContent>
         </Card>
       </div>
